@@ -187,8 +187,13 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 	}
 	say("services started")
 	fmt.Fprintln(out, "\nDone. Follow the agent with: journalctl -u nosana-host -f")
-	fmt.Fprintf(out, "\nBack up the node key: %s is the node's identity and holds its earnings, and nobody can recover it for you.\nCopy it off this machine with: sudo nosana-host node export\n", config.WalletPath)
+	backupNote(out)
 	return nil
+}
+
+// backupNote says where the node key is and how to back it up.
+func backupNote(out io.Writer) {
+	fmt.Fprintf(out, "\nBack up the node key: %s is the node's identity and holds its earnings, and nobody can recover it for you.\nCopy it off this machine with: sudo nosana-host node export\n", config.WalletPath)
 }
 
 // chooseKey is the key file to import, or "" for the wallet the agent has or makes: the key given,

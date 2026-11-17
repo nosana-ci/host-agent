@@ -603,6 +603,9 @@ func cmdExport(args []string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("run with sudo")
 	}
+	if _, err := os.Stat(config.WalletPath); err != nil {
+		return errors.New("this host has no node key yet")
+	}
 	if len(args) == 1 && args[0] == "--show" {
 		key, err := keys.Read(config.WalletPath)
 		if err != nil {
