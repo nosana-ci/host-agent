@@ -187,6 +187,7 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 	}
 	say("services started")
 	fmt.Fprintln(out, "\nDone. Follow the agent with: journalctl -u nosana-host -f")
+	fmt.Fprintf(out, "\nBack up the node key: %s is the node's identity and holds its earnings, and nobody can recover it for you.\nCopy it off this machine with: sudo nosana-host node export\n", config.WalletPath)
 	return nil
 }
 
@@ -325,6 +326,21 @@ func cliGroup(say func(string, ...any)) error {
 }
 
 func backupWallet() (string, error) {
+	return copyWallet("", fmt.Sprintf("nosana_key.backup-%d.json", time.Now().Unix()))
+}
+
+// Export copies the node wallet to path, or into the home of the user who ran sudo.
+func Export(path string) (string, error) {
+	key, err := keys.Read(config.WalletPath)
+	if err != nil {
+		return "", err
+	}
+	return copyWallet(path, "nosana_key-"+keys.Address(key)+".json")
+}
+
+// copyWallet copies the node wallet to path, or to name in the home of the user who ran sudo, and
+// gives the copy to that user.
+func copyWallet(path, name string) (string, error) {
 	home, uid, gid := "/root", -1, -1
 	if name := os.Getenv("SUDO_USER"); name != "" && name != "root" {
 		if u, err := user.Lookup(name); err == nil {
@@ -333,16 +349,18 @@ func backupWallet() (string, error) {
 			gid, _ = strconv.Atoi(u.Gid)
 		}
 	}
-	backup := filepath.Join(home, fmt.Sprintf("nosana_key.backup-%d.json", time.Now().Unix()))
-	if err := store.CopyFile(config.WalletPath, backup, 0o600); err != nil {
+	if path == "" {
+		path = filepath.Join(home, name)
+	}
+	if err := store.CopyFile(config.WalletPath, path, 0o600); err != nil {
 		return "", err
 	}
 	if uid >= 0 {
-		if err := os.Chown(backup, uid, gid); err != nil {
+		if err := os.Chown(path, uid, gid); err != nil {
 			return "", err
 		}
 	}
-	return backup, nil
+	return path, nil
 }
 
 func runtimeEnv() []string {

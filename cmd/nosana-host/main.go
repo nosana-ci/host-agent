@@ -45,6 +45,7 @@ Usage:
   nosana-host node start|stop|restart   the node container; a stopped node stays stopped until started
   nosana-host node attach               the node's terminal, with its keys (sudo); Ctrl+C leaves, the node keeps running
   nosana-host node import KEY           make KEY the node wallet (sudo); takes over the node that runs in docker with it (start.sh)
+  nosana-host node export [FILE]        copy the node wallet to FILE, or into your home (sudo); --show prints it for a wallet app instead
   nosana-host node find                 the nodes that run in docker on this machine: address and key file
   nosana-host update [--check]          install the current release now, also while the node is busy; --check only looks
   nosana-host config [get KEY | set KEY on|off]   the settings (auto-update) and the install's values
@@ -573,8 +574,8 @@ func onOff(b bool) string {
 	return "off"
 }
 
-// cmdNode runs the console's start-node, stop-node or restart-node, imports a node key, or lists
-// the nodes that run in docker.
+// cmdNode runs the console's start-node, stop-node or restart-node, imports or exports the node
+// key, or lists the nodes that run in docker.
 func cmdNode(args []string) error {
 	switch {
 	case len(args) == 2 && args[0] == "import":
@@ -582,6 +583,8 @@ func cmdNode(args []string) error {
 			return errors.New("run with sudo")
 		}
 		return install.Import(context.Background(), args[1], os.Stdout)
+	case len(args) >= 1 && len(args) <= 2 && args[0] == "export":
+		return cmdExport(args[1:])
 	case len(args) == 1 && args[0] == "find":
 		for _, n := range legacy.Find(context.Background()) {
 			fmt.Println(n.Address, n.KeyPath)
@@ -592,7 +595,28 @@ func cmdNode(args []string) error {
 	case len(args) == 1 && args[0] == "attach":
 		return nodeAttach()
 	}
-	return errors.New("usage: nosana-host node start|stop|restart|attach|find, or node import KEY")
+	return errors.New("usage: nosana-host node start|stop|restart|attach|find, node import KEY, or node export [FILE|--show]")
+}
+
+// cmdExport copies the node key to a file, or prints it as wallet apps import it.
+func cmdExport(args []string) error {
+	if os.Geteuid() != 0 {
+		return errors.New("run with sudo")
+	}
+	if len(args) == 1 && args[0] == "--show" {
+		key, err := keys.Read(config.WalletPath)
+		if err != nil {
+			return err
+		}
+		fmt.Println(keys.Base58(key))
+		return nil
+	}
+	path, err := install.Export(strings.Join(args, ""))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("node key copied to %s; keep a copy off this machine\n", path)
+	return nil
 }
 
 // agreementURL is the Participation Agreement the node asks a host to accept on its first start.
