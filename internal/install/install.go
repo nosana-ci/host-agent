@@ -4,10 +4,12 @@ package install
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -334,13 +336,34 @@ func backupWallet() (string, error) {
 	return copyWallet("", fmt.Sprintf("nosana_key.backup-%d.json", time.Now().Unix()))
 }
 
-// Export copies the node wallet to path, or into the home of the user who ran sudo.
+// Export copies the node wallet to path, into path when it is a directory, or into the home of the
+// user who ran sudo. It never replaces a file that holds another key: that may be its only copy.
 func Export(path string) (string, error) {
 	key, err := keys.Read(config.WalletPath)
 	if err != nil {
 		return "", err
 	}
-	return copyWallet(path, "nosana_key-"+keys.Address(key)+".json")
+	name := "nosana_key-" + keys.Address(key) + ".json"
+	if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+		path = filepath.Join(path, name)
+	}
+	if path != "" {
+		if err := freeFor(path, key); err != nil {
+			return "", err
+		}
+	}
+	return copyWallet(path, name)
+}
+
+// freeFor reports whether key may be written to path: nothing is there, or the same key.
+func freeFor(path string, key ed25519.PrivateKey) error {
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if have, err := keys.Read(path); err == nil && have.Equal(key) {
+		return nil
+	}
+	return fmt.Errorf("%s already exists and is not this node key; export to a new file", path)
 }
 
 // copyWallet copies the node wallet to path, or to name in the home of the user who ran sudo, and

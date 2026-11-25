@@ -45,7 +45,7 @@ Usage:
   nosana-host node start|stop|restart   the node container; a stopped node stays stopped until started
   nosana-host node attach               the node's terminal, with its keys (sudo); Ctrl+C leaves, the node keeps running
   nosana-host node import KEY           make KEY the node wallet (sudo); takes over the node that runs in docker with it (start.sh)
-  nosana-host node export [FILE]        copy the node wallet to FILE, or into your home (sudo); --show prints it for a wallet app instead
+  nosana-host node export [FILE]        copy the node wallet to FILE or a directory, or into your home (sudo); --show prints it for a wallet app instead
   nosana-host node find                 the nodes that run in docker on this machine: address and key file
   nosana-host update [--check]          install the current release now, also while the node is busy; --check only looks
   nosana-host config [get KEY | set KEY on|off]   the settings (auto-update) and the install's values
@@ -606,15 +606,23 @@ func cmdExport(args []string) error {
 	if _, err := os.Stat(config.WalletPath); err != nil {
 		return errors.New("this host has no node key yet")
 	}
-	if len(args) == 1 && args[0] == "--show" {
+	path := ""
+	if len(args) == 1 {
+		path = args[0]
+	}
+	if path == "--show" {
 		key, err := keys.Read(config.WalletPath)
 		if err != nil {
 			return err
 		}
+		fmt.Fprintln(os.Stderr, "anyone with this text controls the node wallet; do not paste it anywhere but a wallet app")
 		fmt.Println(keys.Base58(key))
 		return nil
 	}
-	path, err := install.Export(strings.Join(args, ""))
+	if strings.HasPrefix(path, "-") {
+		return errors.New("usage: nosana-host node export [FILE|--show]")
+	}
+	path, err := install.Export(path)
 	if err != nil {
 		return err
 	}
