@@ -21,8 +21,12 @@ reads the current release manifest, downloads the agent and checks its sha256, a
    (hosts never install podman; podman's firewall rules go through `iptables` when the host has
    it, so they live next to docker's and ufw's, otherwise through `nft`; `nftables` is installed
    when the host has neither);
-3. creates the node wallet (`/var/lib/nosana/node/nosana_key.json`) and the `nosana` group for the CLI;
-4. writes `/etc/nosana/host.json` (host-manager URL, network) and the two systemd units,
+3. installs the NVIDIA Container Toolkit from NVIDIA's apt repository when it is missing, and makes
+   a CDI spec for the GPUs when there is none (through the toolkit's `nvidia-cdi-refresh` units,
+   which write it again at every boot and driver upgrade, else `nvidia-ctk cdi generate`); both
+   need a working NVIDIA driver, which stays the owner's to install;
+4. creates the node wallet (`/var/lib/nosana/node/nosana_key.json`) and the `nosana` group for the CLI;
+5. writes `/etc/nosana/host.json` (host-manager URL, network) and the two systemd units,
    `nosana-podman.service` and `nosana-host.service`, and starts them.
 
 Running the command again repairs the install and keeps the wallet, the keys and the link.
@@ -42,8 +46,7 @@ earlier node left in `~/.nosana`. With a key it installs with `--hold`, which le
 stopped and disabled without a wallet, and imports the key.
 
 Supported: Ubuntu 22.04/24.04/26.04 and Debian 12/13 on x86-64, with the NVIDIA driver (R550 or
-newer), nvidia-container-toolkit and a CDI spec for the GPU; the console's health panel shows
-what is missing.
+newer); the console's health panel shows what is missing, and fixes the toolkit and CDI spec.
 
 ```sh
 nosana-host status                 # what the console's host page shows: network, link, wallet (SOL and NOS), node, GPU, disk, checks, update
@@ -88,7 +91,7 @@ Install script: `host-console/static/install.sh`.
   Commands come back in the
   answer and through a 25 s long-poll; each is answered done or failed with a message.
 - **Commands.** `restart-node`, `stop-node`, `start-node`, `run-doctor`, `fix-check` (podman
-  service restart, firewall tool install, nvidia-persistenced, NTP), `check-update`, `update` (also while
+  service restart, firewall tool install, NVIDIA Container Toolkit and CDI spec, nvidia-persistenced, NTP), `check-update`, `update` (also while
   the node is busy), `set-config` (`auto-update` on or off), `reboot-when-idle` and `cancel-reboot`,
   `prune-images`, `restart-runtime`, `reset-storage` and, on devnet, `request-airdrop`.
   The heartbeat lists them, so the console shows what this agent can do. The CLI's
