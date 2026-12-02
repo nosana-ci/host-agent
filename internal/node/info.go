@@ -70,7 +70,7 @@ func (i *Info) Activity() *api.NodeActivity {
 		return &api.NodeActivity{Kind: "job", Detail: job, Since: i.phaseSince("job-starting", "claiming-job")}
 	case "BENCHMARKING":
 		detail := i.step()
-		if detail == "" {
+		if detail == "" && strings.HasPrefix(i.Status, "benchmark-") {
 			detail = strings.TrimPrefix(i.Status, "benchmark-")
 		}
 		return &api.NodeActivity{Kind: "benchmark", Detail: detail, Since: i.phaseSince("benchmark-running")}
@@ -91,7 +91,7 @@ func (i *Info) Activity() *api.NodeActivity {
 }
 
 // step is what the node does within its phase: the image it pulls, with how far when its
-// progress says, or the container it starts; "" for anything else.
+// progress says, the container it starts or runs; "" for anything else.
 func (i *Info) step() string {
 	image := strings.TrimPrefix(strings.TrimPrefix(str(i.Details["image"]), "docker.io/"), "registry.hub.docker.com/")
 	switch i.Status {
@@ -106,6 +106,8 @@ func (i *Info) step() string {
 		return "pulling " + image
 	case "running-container":
 		return "starting " + image
+	case "running-container-success":
+		return "running " + image
 	}
 	return ""
 }
