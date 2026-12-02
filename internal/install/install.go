@@ -118,6 +118,9 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 	if err := doctor.EnsureFirewallTool(ctx); err != nil {
 		say("warning: %v", err)
 	}
+	if err := doctor.EnsureGPUTooling(ctx, say); err != nil {
+		say("warning: %v", err)
+	}
 	// A podman restart can break a running job: only when what it runs changed.
 	podmanAction := "start"
 	if bundle.Current() == "" {

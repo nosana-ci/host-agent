@@ -80,6 +80,8 @@ var fixes = map[string]func(ctx context.Context) error{
 	"firewall":     EnsureFirewallTool,
 	"persistenced": func(context.Context) error { return service.Systemctl("enable", "--now", "nvidia-persistenced") },
 	"clock":        func(ctx context.Context) error { return run(ctx, "timedatectl", "set-ntp", "true") },
+	"ctk":          func(ctx context.Context) error { return EnsureGPUTooling(ctx, func(string, ...any) {}) },
+	"cdi":          func(ctx context.Context) error { _, err := EnsureCDI(ctx); return err },
 }
 
 func run(ctx context.Context, name string, args ...string) error {
@@ -140,14 +142,7 @@ func EnsureFirewallTool(ctx context.Context) error {
 	if _, err := exec.LookPath("apt-get"); err != nil {
 		return errors.New("container networking needs " + pkg + "; install it")
 	}
-	for _, args := range [][]string{{"update", "-qq"}, {"install", "-y", "-qq", pkg}} {
-		cmd := exec.CommandContext(ctx, "apt-get", args...)
-		cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("apt-get %s: %v: %s", args[0], err, lastLine(out))
-		}
-	}
-	return nil
+	return aptInstall(ctx, pkg)
 }
 
 func lastLine(b []byte) string {
@@ -338,16 +333,13 @@ func gpuChecks(g api.GpuStatus, gpuErr error) []api.Check {
 	if _, err := exec.LookPath("nvidia-ctk"); err == nil {
 		checks = append(checks, check("ctk", "NVIDIA Container Toolkit", api.CheckStatusOk, "", ""))
 	} else {
-		checks = append(checks, check("ctk", "NVIDIA Container Toolkit", api.CheckStatusFail, "nvidia-ctk is missing", "Install nvidia-container-toolkit from NVIDIA's apt repository."))
+		checks = append(checks, check("ctk", "NVIDIA Container Toolkit", api.CheckStatusFail, "nvidia-ctk is missing", "Install nvidia-container-toolkit from NVIDIA's apt repository (the agent can do this)."))
 	}
-	cdi := check("cdi", "CDI spec for GPUs", api.CheckStatusFail, "no CDI spec found", "Run: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml")
-	for _, p := range cdiSpecs {
-		if _, err := os.Stat(p); err == nil {
-			cdi = check("cdi", "CDI spec for GPUs", api.CheckStatusOk, p, "")
-			break
-		}
+	if p := cdiSpec(); p != "" {
+		checks = append(checks, check("cdi", "CDI spec for GPUs", api.CheckStatusOk, p, ""))
+	} else {
+		checks = append(checks, check("cdi", "CDI spec for GPUs", api.CheckStatusFail, "no CDI spec found", "Run: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml (the agent can do this)."))
 	}
-	checks = append(checks, cdi)
 	if _, err := os.Stat("/run/nvidia-persistenced"); err == nil {
 		checks = append(checks, check("persistenced", "nvidia-persistenced", api.CheckStatusOk, "", ""))
 	} else {
