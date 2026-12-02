@@ -51,6 +51,40 @@ func TestActivityAndEventsFromNodeInfo(t *testing.T) {
 	}
 }
 
+func TestActivityNamesThePhaseAndItsStep(t *testing.T) {
+	var info Info
+	if err := json.Unmarshal([]byte(`{
+  "state": "BENCHMARKING", "status": "pulling-image",
+  "details": {"image": "docker.io/ollama/ollama:0.32.6", "progress": {"desc": "Pulling", "total": 200, "current": 50}},
+  "since": "2026-12-02T11:42:34Z",
+  "history": [
+    {"status": "benchmark-running", "details": {}, "at": "2026-12-02T11:37:37Z"},
+    {"status": "pulling-image", "details": {}, "at": "2026-12-02T11:42:34Z"}
+  ]}`), &info); err != nil {
+		t.Fatal(err)
+	}
+	a := info.Activity()
+	if a == nil || a.Kind != "benchmark" || a.Detail != "pulling ollama/ollama:0.32.6, 25%" || !a.Since.Equal(time.Date(2026, 12, 2, 11, 37, 37, 0, time.UTC)) {
+		t.Fatalf("benchmark: %+v", a)
+	}
+
+	info.State, info.Status = "DOWNLOADING_RESOURCES", "running-container"
+	info.Details = map[string]any{"image": "registry.hub.docker.com/nosana/resource-manager:v1.1.19"}
+	info.History = append(info.History, struct {
+		Status  string         `json:"status"`
+		Details map[string]any `json:"details"`
+		At      time.Time      `json:"at"`
+	}{Status: "downloading-market-resources", At: time.Date(2026, 12, 2, 11, 50, 3, 0, time.UTC)})
+	if a = info.Activity(); a == nil || a.Kind != "resources" || a.Detail != "starting nosana/resource-manager:v1.1.19" || !a.Since.Equal(time.Date(2026, 12, 2, 11, 50, 3, 0, time.UTC)) {
+		t.Fatalf("resources: %+v", a)
+	}
+
+	info.State, info.Status, info.Details = "HEALTHCHECK", "health-check-running", map[string]any{}
+	if a = info.Activity(); a == nil || a.Kind != "healthcheck" || a.Detail != "" {
+		t.Fatalf("health check: %+v", a)
+	}
+}
+
 func TestOpened(t *testing.T) {
 	var info Info
 	if err := json.Unmarshal([]byte(`{"history":[{"status":"api-starting","at":"2026-11-25T14:40:21.801Z"},{"status":"api-started","at":"2026-11-25T14:40:27.000Z"}]}`), &info); err != nil {
