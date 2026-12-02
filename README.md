@@ -45,6 +45,11 @@ the install stops, as two nodes would share the GPU). With no node in docker it 
 earlier node left in `~/.nosana`. With a key it installs with `--hold`, which leaves the agent
 stopped and disabled without a wallet, and imports the key.
 
+`sudo nosana-host node export [FILE]` copies the node wallet to a file or into a directory (default
+`~/nosana_key-<address>.json`) to back it up off the machine, and never over a file that holds
+another key; `--show` prints it in base58, as wallet apps import it. `node import` on a new machine
+brings it back.
+
 Supported: Ubuntu 22.04/24.04/26.04 and Debian 12/13 on x86-64, with the NVIDIA driver (R550 or
 newer); the console's health panel shows what is missing, and fixes the toolkit and CDI spec.
 
@@ -53,6 +58,7 @@ nosana-host status                 # what the console's host page shows: network
 nosana-host logs [node|agent|podman|job ID] -f   # the node container's log, a journal, or a job's container
 nosana-host doctor [--fix ID|all] [--yes]   # the host checks; --fix applies the fix of one check, or every fix there is
 nosana-host node start|stop|restart   # the node container, like the console's buttons
+sudo nosana-host node export [FILE]   # back up the node wallet: a copy in your home, or --show to print it
 sudo nosana-host node attach       # the node's terminal, with its keys (s: shut down after the job); Ctrl+C leaves, the node keeps running
 nosana-host update [--check]       # install the current release now; --check only looks
 nosana-host config [set auto-update on|off]   # the settings and the install's values

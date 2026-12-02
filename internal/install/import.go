@@ -97,10 +97,12 @@ func Import(ctx context.Context, keyPath string, out io.Writer) (err error) {
 	}
 	if !moving {
 		say("node %s starts under the agent", address)
+		backupNote(out)
 		return nil
 	}
 	say("node %s runs in docker (%s); it finishes a job that runs, then the agent stops it and starts the node itself", address, strings.Join(old, ", "))
 	say("to go back: sudo nosana-host uninstall, then start the old node again; %s is untouched", keyPath)
+	backupNote(out)
 	say("watching the move; Ctrl+C stops watching, the agent finishes the move on its own")
 	return watch(ctx, say)
 }
