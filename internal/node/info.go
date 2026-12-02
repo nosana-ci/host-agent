@@ -47,7 +47,9 @@ func readInfo(ctx context.Context) *Info {
 }
 
 // Activity is what the node does now, for the owner: a restart it counts down to (Since is when
-// it fires), the job it runs, its benchmark, or its place in the queue.
+// it fires), the job it runs, its benchmark, its health check, the market resources it fetches,
+// or its place in the queue. A phase says the step it is at (an image it pulls) and since when it
+// runs.
 func (i *Info) Activity() *api.NodeActivity {
 	d := i.Details
 	switch i.State {
@@ -61,15 +63,74 @@ func (i *Info) Activity() *api.NodeActivity {
 		}
 		return &api.NodeActivity{Kind: "restart", Since: at}
 	case "RUNNING_JOB":
-		return &api.NodeActivity{Kind: "job", Detail: str(d["job"]), Since: i.Since}
+		job := str(d["job"])
+		if job == "" { // a step's details do not name the job
+			job = i.lastDetail("job")
+		}
+		return &api.NodeActivity{Kind: "job", Detail: job, Since: i.phaseSince("job-starting", "claiming-job")}
 	case "BENCHMARKING":
-		return &api.NodeActivity{Kind: "benchmark", Detail: strings.TrimPrefix(i.Status, "benchmark-"), Since: i.Since}
+		detail := i.step()
+		if detail == "" {
+			detail = strings.TrimPrefix(i.Status, "benchmark-")
+		}
+		return &api.NodeActivity{Kind: "benchmark", Detail: detail, Since: i.phaseSince("benchmark-running")}
+	case "HEALTHCHECK":
+		return &api.NodeActivity{Kind: "healthcheck", Detail: i.step(), Since: i.phaseSince("health-check-running")}
+	case "DOWNLOADING_RESOURCES":
+		detail := i.step()
+		if detail == "" && strings.HasSuffix(i.Status, "-failed") {
+			detail = "failed: " + str(d["error"])
+		}
+		return &api.NodeActivity{Kind: "resources", Detail: detail, Since: i.phaseSince("downloading-market-resources")}
 	case "QUEUED":
 		if pos := str(d["position"]); pos != "" {
 			return &api.NodeActivity{Kind: "queue", Detail: fmt.Sprintf("position %s of %s in market %s", pos, str(d["count"]), str(d["market"])), Since: i.Since}
 		}
 	}
 	return nil
+}
+
+// step is what the node does within its phase: the image it pulls, with how far when its
+// progress says, or the container it starts; "" for anything else.
+func (i *Info) step() string {
+	image := strings.TrimPrefix(strings.TrimPrefix(str(i.Details["image"]), "docker.io/"), "registry.hub.docker.com/")
+	switch i.Status {
+	case "pulling-image":
+		if p, ok := i.Details["progress"].(map[string]any); ok {
+			cur, okc := p["current"].(float64)
+			total, okt := p["total"].(float64)
+			if okc && okt && total > 0 {
+				return fmt.Sprintf("pulling %s, %d%%", image, int(cur*100/total))
+			}
+		}
+		return "pulling " + image
+	case "running-container":
+		return "starting " + image
+	}
+	return ""
+}
+
+// phaseSince is when the latest of the statuses that start a phase happened; the current status's
+// start without one.
+func (i *Info) phaseSince(starts ...string) time.Time {
+	for j := len(i.History) - 1; j >= 0; j-- {
+		for _, s := range starts {
+			if i.History[j].Status == s {
+				return i.History[j].At
+			}
+		}
+	}
+	return i.Since
+}
+
+// lastDetail is the newest value of a detail in the history, "" without one.
+func (i *Info) lastDetail(key string) string {
+	for j := len(i.History) - 1; j >= 0; j-- {
+		if v := str(i.History[j].Details[key]); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // Opened reports whether the node opened its public tunnel (api-started) at or after since.
