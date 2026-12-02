@@ -198,6 +198,9 @@ type NodeStatus struct {
 	Image     string            `json:"image"`
 	LastError *string           `json:"lastError,omitempty"`
 
+	// Moving What a move from the old node waits for; set while one runs
+	Moving *string `json:"moving,omitempty"`
+
 	// Prompt registration: the node waits at its terminal sign-up prompt
 	Prompt   *string      `json:"prompt,omitempty"`
 	Reach    *ReachStatus `json:"reach,omitempty"`
