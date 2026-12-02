@@ -79,6 +79,16 @@ func TestActivityNamesThePhaseAndItsStep(t *testing.T) {
 		t.Fatalf("resources: %+v", a)
 	}
 
+	info.State, info.Status = "BENCHMARKING", "running-container-success"
+	info.Details = map[string]any{"image": "nosana/llm-benchmark:0.0.3", "name": "a08a-3"}
+	if a = info.Activity(); a == nil || a.Detail != "running nosana/llm-benchmark:0.0.3" {
+		t.Fatalf("running: %+v", a)
+	}
+	info.Status, info.Details = "stopping-container-success", map[string]any{}
+	if a = info.Activity(); a == nil || a.Detail != "" {
+		t.Fatalf("a step without a description shows none, not its status: %+v", a)
+	}
+
 	info.State, info.Status, info.Details = "HEALTHCHECK", "health-check-running", map[string]any{}
 	if a = info.Activity(); a == nil || a.Kind != "healthcheck" || a.Detail != "" {
 		t.Fatalf("health check: %+v", a)
