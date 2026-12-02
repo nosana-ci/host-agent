@@ -264,6 +264,9 @@ func (d *daemon) status(ctx context.Context) api.AgentStatus {
 	network := api.AgentStatusNetwork(d.cfg.Network)
 	n := d.sup.Status()
 	n.Reach = d.reach.status()
+	if m := d.movingStatus(d.st.State()); m != "" {
+		n.Moving = &m
+	}
 	checks = append(checks[:len(checks):len(checks)], *d.reach.check(n.Container == "running"))
 	return api.AgentStatus{
 		Version: 1,
