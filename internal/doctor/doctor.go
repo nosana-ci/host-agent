@@ -39,6 +39,7 @@ func Run(ctx context.Context, cfg config.Config, pc *podman.Client) (api.GpuStat
 		checkOS(),
 		checkCgroup(),
 		checkDisk(),
+		checkVM("/"),
 		checkPodman(ctx, pc),
 		checkFirewall(),
 		checkReach(ctx, "control", "host-manager reachable", controlURL, http.StatusOK),
@@ -70,7 +71,7 @@ func GPU(ctx context.Context) []api.Check {
 
 // groups is the console's grouping of the checks; the GPU checks are the rest.
 var groups = map[string]string{
-	"os": "system", "cgroup": "system", "disk": "system", "clock": "system",
+	"os": "system", "cgroup": "system", "disk": "system", "clock": "system", "vm": "system",
 	"podman": "runtime", "firewall": "runtime",
 	"control": "network", "registry": "network", "solana-rpc": "network",
 }
