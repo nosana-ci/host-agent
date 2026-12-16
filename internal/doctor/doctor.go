@@ -34,7 +34,7 @@ var netClient = &http.Client{Timeout: 5 * time.Second}
 
 func Run(ctx context.Context, cfg config.Config, pc *podman.Client) (api.GpuStatus, []api.Check) {
 	g, gpuErr := detectGPUs(ctx)
-	controlURL := strings.TrimRight(cfg.ControlURL, "/") + "/health"
+	controlURL := strings.TrimRight(cfg.HostManager, "/") + "/health"
 	checks := []api.Check{
 		checkOS(),
 		checkCgroup(),
@@ -227,7 +227,7 @@ func checkPodman(ctx context.Context, pc *podman.Client) api.Check {
 	defer cancel()
 	info, err := pc.Info(ctx)
 	if err != nil {
-		return check("podman", "Podman service", api.CheckStatusFail, err.Error(), "Restart the nosana-podman service (the agent can do this).")
+		return check("podman", "Podman service", api.CheckStatusFail, err.Error(), "Restart the nosana-podman service (the host service can do this).")
 	}
 	return check("podman", "Podman service", api.CheckStatusOk, "podman "+info.Version.Version+" ("+bundle.Current()+")", "")
 }
@@ -237,9 +237,9 @@ func checkFirewall() api.Check {
 	fw := bundle.FirewallDriver()
 	switch {
 	case fw == "":
-		return check("firewall", title, api.CheckStatusFail, "neither iptables nor nft is installed", "Install nftables (the agent can do this).")
+		return check("firewall", title, api.CheckStatusFail, "neither iptables nor nft is installed", "Install nftables (the host service can do this).")
 	case fw == "nftables" && forwardDrops():
-		return check("firewall", title, api.CheckStatusFail, "nftables, but another firewall (docker, ufw) drops forwarded traffic: containers have no network", "Install iptables, which podman then shares with it (the agent can do this).")
+		return check("firewall", title, api.CheckStatusFail, "nftables, but another firewall (docker, ufw) drops forwarded traffic: containers have no network", "Install iptables, which podman then shares with it (the host service can do this).")
 	}
 	return check("firewall", title, api.CheckStatusOk, fw, "")
 }
@@ -334,17 +334,17 @@ func gpuChecks(g api.GpuStatus, gpuErr error) []api.Check {
 	if _, err := exec.LookPath("nvidia-ctk"); err == nil {
 		checks = append(checks, check("ctk", "NVIDIA Container Toolkit", api.CheckStatusOk, "", ""))
 	} else {
-		checks = append(checks, check("ctk", "NVIDIA Container Toolkit", api.CheckStatusFail, "nvidia-ctk is missing", "Install nvidia-container-toolkit from NVIDIA's apt repository (the agent can do this)."))
+		checks = append(checks, check("ctk", "NVIDIA Container Toolkit", api.CheckStatusFail, "nvidia-ctk is missing", "Install nvidia-container-toolkit from NVIDIA's apt repository (the host service can do this)."))
 	}
 	if p := cdiSpec(); p != "" {
 		checks = append(checks, check("cdi", "CDI spec for GPUs", api.CheckStatusOk, p, ""))
 	} else {
-		checks = append(checks, check("cdi", "CDI spec for GPUs", api.CheckStatusFail, "no CDI spec found", "Run: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml (the agent can do this)."))
+		checks = append(checks, check("cdi", "CDI spec for GPUs", api.CheckStatusFail, "no CDI spec found", "Run: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml (the host service can do this)."))
 	}
 	if _, err := os.Stat("/run/nvidia-persistenced"); err == nil {
 		checks = append(checks, check("persistenced", "nvidia-persistenced", api.CheckStatusOk, "", ""))
 	} else {
-		checks = append(checks, check("persistenced", "nvidia-persistenced", api.CheckStatusWarn, "not running", "Enable it: sudo systemctl enable --now nvidia-persistenced (the agent can do this)."))
+		checks = append(checks, check("persistenced", "nvidia-persistenced", api.CheckStatusWarn, "not running", "Enable it: sudo systemctl enable --now nvidia-persistenced (the host service can do this)."))
 	}
 	return checks
 }

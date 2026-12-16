@@ -9,11 +9,12 @@ The owner watches and controls the host from the console at https://host.nosana.
 In the console, add a host and copy the install command. It is:
 
 ```sh
-curl -fsSL https://host.nosana.com/install.sh | sudo sh -s -- --token <token>
+curl -fsSL https://host.nosana.com/install.sh | sh -s -- --token <token>
 ```
 
-The token links the machine to your account; it is valid for one hour and one host. The script
-reads the current release manifest, downloads the agent and checks its sha256, and runs
+Run it as yourself, without sudo in front of `sh`: the script runs sudo itself (behind `| sudo sh`,
+sudo-rs stops the install at its first question). The token links the machine to your account; it
+is valid for one hour and one host. The script reads the current release manifest, downloads the agent and checks its sha256, and runs
 `nosana-host install`, which:
 
 1. puts the binary in `/var/lib/nosana/agent/bin/` and links `/usr/local/bin/nosana-host` to it;
@@ -189,6 +190,6 @@ RELEASE_SIGNING_KEY=... go run ./cmd/nosana-host-publish --version 0.1.0 \
   --runtime-version 5.8.8 --runtime http://127.0.0.1:8000/nosana-runtime-5.8.8-linux-amd64.tar.gz \
   --runtime-sha "$(sha256sum bin/nosana-runtime-5.8.8-linux-amd64.tar.gz | cut -d' ' -f1)" \
   --node-image docker.io/nosana/nosana-node:latest --out bin
-sudo sh ../host-console-v1/static/install.sh --host-manager http://localhost:3005 \
+sh ../host-console-v1/static/install.sh --host-manager http://localhost:3005 \
   --release-url http://127.0.0.1:8000 --network devnet --token <token>
 ```

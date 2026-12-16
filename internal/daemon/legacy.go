@@ -109,7 +109,7 @@ func (d *daemon) handOver(ctx context.Context, h *handover) {
 	case startNode:
 		_ = d.st.Update(func(s *store.State) { s.Handover = false })
 		_ = d.sup.Start()
-		d.st.Info("node", "the old node is gone; the node runs under the agent")
+		d.st.Info("node", "the old node is gone; the node runs under the host service")
 		d.setMoving("")
 	case waitJob:
 		h.say(d, "info", 0, fmt.Sprintf("the old node finishes its job first (%s)", info.Status))

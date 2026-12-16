@@ -28,24 +28,13 @@ var SocketPath = config.RunDir + "/cli.sock"
 
 // Status is what the agent knows, as the CLI shows it.
 type Status struct {
-	Agent        string `json:"agent"`
 	NodeAddress  string `json:"nodeAddress"`
-	ControlURL   string `json:"controlUrl"`
-	Network      string `json:"network"`
+	HostManager  string `json:"hostManager"`
 	Claimed      bool   `json:"claimed"`
 	ClaimPending bool   `json:"claimPending"` // a saved token the agent still has to use
 
 	LastRollback string          `json:"lastRollback,omitempty"`
-	Moving       string          `json:"moving,omitempty"` // what a takeover from the old node waits for
 	Status       api.AgentStatus `json:"status"`
-}
-
-// Config is the config file as the CLI shows it: the install's values and the settings.
-type Config struct {
-	ControlURL string `json:"controlUrl"`
-	ReleaseURL string `json:"releaseUrl"`
-	Network    string `json:"network"`
-	AutoUpdate bool   `json:"autoUpdate"`
 }
 
 // Listen opens the socket for root and the nosana group.
@@ -66,7 +55,7 @@ func Listen() (net.Listener, error) {
 }
 
 // ErrNotRunning is Call's error when nothing listens on the socket.
-var ErrNotRunning = errors.New("the agent is not running: systemctl status nosana-host")
+var ErrNotRunning = errors.New("the host service is not running: systemctl status nosana-host")
 
 var client = &http.Client{Transport: &http.Transport{
 	DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

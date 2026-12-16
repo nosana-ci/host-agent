@@ -50,8 +50,8 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 	say := sayTo(out)
 
 	cfg, loadErr := config.Load()
-	if given.ControlURL != "" {
-		cfg.ControlURL = given.ControlURL
+	if given.HostManager != "" {
+		cfg.HostManager = given.HostManager
 	}
 	if given.ReleaseURL != "" {
 		cfg.ReleaseURL = given.ReleaseURL
@@ -59,8 +59,8 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 	if given.Network != "" {
 		cfg.Network = given.Network
 	}
-	if cfg.ControlURL == "" || cfg.ReleaseURL == "" || (cfg.Network != "mainnet" && cfg.Network != "devnet") {
-		return errors.New("--control-url, --release-url and --network (mainnet or devnet) are required on a first install")
+	if cfg.HostManager == "" || cfg.ReleaseURL == "" || (cfg.Network != "mainnet" && cfg.Network != "devnet") {
+		return errors.New("--host-manager, --release-url and --network (mainnet or devnet) are required on a first install")
 	}
 	// With a key the agent is installed held: started, it would make a wallet of its own and link that.
 	_, walletErr := os.Stat(config.WalletPath)
@@ -105,7 +105,7 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 	if err := store.Relink(config.CLIPath, config.CurrentBinary); err != nil {
 		return err
 	}
-	say("installed agent %s", version.Version)
+	say("installed host service %s", version.Version)
 
 	st, err := store.Open(config.StatePath)
 	if err != nil {
@@ -155,7 +155,7 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 		if err := st.Update(func(s *store.State) { s.ClaimToken = opts.Token }); err != nil {
 			return err
 		}
-		say("claim token saved; the agent links this host to your account on start")
+		say("claim token saved; the host service links this host to your account on start")
 	}
 
 	raw, _ := json.MarshalIndent(cfg, "", "  ")
@@ -184,11 +184,11 @@ func Run(ctx context.Context, given config.Config, opts Options, out io.Writer) 
 		return Import(ctx, key, out)
 	}
 	if opts.Hold {
-		say("installed; the agent starts once it has its node key: sudo nosana-host node import KEY")
+		say("installed; the host service starts once it has its node key: sudo nosana-host node import KEY")
 		return nil
 	}
 	say("services started")
-	fmt.Fprintln(out, "\nDone. Follow the agent with: journalctl -u nosana-host -f")
+	fmt.Fprintln(out, "\nDone. Follow the host service with: journalctl -u nosana-host -f")
 	backupNote(out)
 	return nil
 }
@@ -211,7 +211,7 @@ func chooseKey(opts Options, found []legacy.Node, earlier string, haveWallet boo
 	if len(found) > 0 {
 		if len(found) == 1 && opts.Ask != nil {
 			say("node %s runs in docker on this machine (key %s)", found[0].Address, found[0].KeyPath)
-			if opts.Ask("Move it to the agent? It keeps its address and market; a job that runs is finished first.") {
+			if opts.Ask("Move it to the host service? It keeps its address and market; a job that runs is finished first.") {
 				return found[0].KeyPath, nil
 			}
 		}
@@ -223,7 +223,7 @@ func chooseKey(opts Options, found []legacy.Node, earlier string, haveWallet boo
 	}
 	if earlier != "" && !haveWallet && opts.Ask != nil {
 		say("found the key of an earlier node: %s", earlier)
-		if opts.Ask("Use it for this host? The node keeps its address; otherwise the agent makes a new wallet.") {
+		if opts.Ask("Use it for this host? The node keeps its address; otherwise the host service makes a new wallet.") {
 			return earlier, nil
 		}
 	}

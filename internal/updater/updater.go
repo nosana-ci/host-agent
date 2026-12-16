@@ -158,18 +158,18 @@ func (u *Updater) Check(ctx context.Context, force bool) (string, error) {
 	upd := u.st.State().Update
 	switch {
 	case version.Compare(m.Version, version.Version) <= 0:
-		return u.done("idle", "agent "+version.Version+" is up to date")
+		return u.done("idle", "host service "+version.Version+" is up to date")
 	case slices.Contains(upd.Blocked, m.Version):
 		return u.done("idle", "version "+m.Version+" failed here before and is skipped")
 	}
-	u.set("downloading", "agent "+m.Version)
+	u.set("downloading", "host service "+m.Version)
 	if err := u.installAgent(ctx, m); err != nil {
 		return u.fail(err)
 	}
 	if !force { // an update the owner asked for is answered as the command's result
-		u.st.Info("update", "switching to agent %s (was %s) on its own; it is kept once it has run for %s", m.Version, version.Version, keepAfter)
+		u.st.Info("update", "switching to host service %s (was %s) on its own; it is kept once it has run for %s", m.Version, version.Version, keepAfter)
 	}
-	return "switching to agent " + m.Version, nil
+	return "switching to host service " + m.Version, nil
 }
 
 // CheckOnly reads the manifest and reports whether a newer release exists, without applying it:
@@ -268,7 +268,7 @@ func (u *Updater) commit() {
 	_ = u.st.Update(func(s *store.State) { s.Update.Pending = nil })
 	pruneBinaries(p.Previous)
 	slog.Info("agent update committed", "version", version.Version, "was", binVersion(p.Previous))
-	u.st.Info("update", "agent updated to %s (was %s)", version.Version, binVersion(p.Previous))
+	u.st.Info("update", "host service updated to %s (was %s)", version.Version, binVersion(p.Previous))
 	u.set("idle", "")
 }
 
