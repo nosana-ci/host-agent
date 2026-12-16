@@ -17,26 +17,37 @@ const (
 )
 
 type Config struct {
-	ControlURL string `json:"controlUrl"` // host-manager
-	ReleaseURL string `json:"releaseUrl"` // where stable.json and stable.json.sig live
-	Network    string `json:"network"`    // mainnet | devnet
+	HostManager string `json:"hostManager"`
+	ReleaseURL  string `json:"releaseUrl"` // where stable.json and stable.json.sig live
+	Network     string `json:"network"`    // mainnet | devnet
 	// AutoUpdate unset means on: the agent installs new releases by itself. Off, it only reports
 	// them, and the owner installs one with nosana-host update or the console.
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 }
 
+// file is the config file: controlUrl is hostManager's old name, still written for an older
+// agent that a rollback goes back to.
+type file struct {
+	Config
+	ControlURL string `json:"controlUrl,omitempty"`
+}
+
 func Load() (Config, error) {
-	var c Config
+	var f file
 	raw, err := os.ReadFile(Path)
 	if err != nil {
-		return c, err
+		return f.Config, err
 	}
-	return c, json.Unmarshal(raw, &c)
+	err = json.Unmarshal(raw, &f)
+	if f.HostManager == "" {
+		f.HostManager = f.ControlURL
+	}
+	return f.Config, err
 }
 
 // Save writes the config file; the directory exists since the install.
 func Save(c Config) error {
-	raw, err := json.MarshalIndent(c, "", "  ")
+	raw, err := json.MarshalIndent(file{c, c.HostManager}, "", "  ")
 	if err != nil {
 		return err
 	}

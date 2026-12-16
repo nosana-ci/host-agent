@@ -121,7 +121,7 @@ func readNodeLog(ctx context.Context, tail int, since time.Time, follow bool, ou
 	if errors.Is(err, local.ErrNotRunning) {
 		err = podman.New(config.PodmanSocket).Logs(ctx, node.ContainerName, tail, since, follow, out)
 		if errors.Is(err, os.ErrPermission) {
-			err = errors.New("the agent is not running; podman's socket is root's: sudo nosana-host logs node")
+			err = errors.New("the host service is not running; podman's socket is root's: sudo nosana-host logs node")
 		}
 		return err
 	}

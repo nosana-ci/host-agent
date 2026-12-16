@@ -35,9 +35,9 @@ import (
 const usage = `nosana-host runs the Nosana node on this machine and reports to host-manager.
 
 Usage:
-  nosana-host install --control-url URL --release-url URL --network mainnet|devnet [--token T] [--import-key KEY] [--hold]
+  nosana-host install --host-manager URL --release-url URL --network mainnet|devnet [--token T] [--import-key KEY] [--hold]
                                         install or repair (sudo); --import-key makes KEY the node wallet, as node import does;
-                                        --hold leaves the agent stopped until node import gives it its key
+                                        --hold leaves the host service stopped until node import gives it its key
   nosana-host uninstall [--purge]       remove the services; --purge also deletes state after backing the wallet up (sudo)
   nosana-host status                    link, wallet, node, GPU, disk, checks and update state
   nosana-host logs [node|agent|podman|job ID] [-f] [-n N]   the node container's log, a journal, or a job's container
@@ -119,12 +119,13 @@ func main() {
 func cmdInstall(args []string) error {
 	fs := flag.NewFlagSet("install", flag.ExitOnError)
 	var cfg config.Config
-	fs.StringVar(&cfg.ControlURL, "control-url", "", "host-manager URL")
+	fs.StringVar(&cfg.HostManager, "host-manager", "", "host-manager URL")
+	fs.StringVar(&cfg.HostManager, "control-url", "", "old name of --host-manager")
 	fs.StringVar(&cfg.ReleaseURL, "release-url", "", "where stable.json and stable.json.sig live")
 	fs.StringVar(&cfg.Network, "network", "", "mainnet or devnet")
 	var opts install.Options
 	fs.StringVar(&opts.Token, "token", "", "claim token from the console's install command")
-	fs.BoolVar(&opts.Hold, "hold", false, "leave the agent stopped, without a node wallet, until node import gives it its key")
+	fs.BoolVar(&opts.Hold, "hold", false, "leave the host service stopped, without a node wallet, until node import gives it its key")
 	fs.StringVar(&opts.ImportKey, "import-key", "", "key file that becomes the node wallet; takes over the node that runs in docker with it")
 	_ = fs.Parse(args)
 	opts.Ask = askTerminal()
@@ -157,9 +158,9 @@ func cmdStatus() error {
 		return err
 	}
 	st := s.Status
-	row("agent", s.Agent)
-	row("network", s.Network)
-	row("host-manager", s.ControlURL)
+	row("agent", st.Agent.Version)
+	row("network", string(*st.Network))
+	row("host-manager", s.HostManager)
 	row("node address", s.NodeAddress)
 	row("linked", linked(s.Claimed, s.ClaimPending))
 	row("wallet", walletLine(st.Wallet))
@@ -170,8 +171,8 @@ func cmdStatus() error {
 		node += ", reports " + *n.State
 	}
 	row("node", node)
-	if s.Moving != "" {
-		row("moving", s.Moving)
+	if n.Moving != nil {
+		row("moving", *n.Moving)
 	}
 	if n.Activity != nil {
 		row("", activityLine(*n.Activity))
@@ -386,7 +387,7 @@ func statusFromFiles() {
 		return
 	}
 	row("network", cfg.Network)
-	row("host-manager", cfg.ControlURL)
+	row("host-manager", cfg.HostManager)
 	if os.Geteuid() != 0 {
 		row("", "sudo nosana-host status also shows the node address and the link")
 		return
@@ -410,7 +411,7 @@ func linked(claimed, pending bool) string {
 	case claimed:
 		return "yes"
 	case pending:
-		return "not yet; the agent is claiming the host"
+		return "not yet; the host service is claiming the host"
 	}
 	return "no; run the install command from the console"
 }
@@ -542,14 +543,14 @@ func cmdUpdate(args []string) error {
 
 // cmdConfig shows the config, one value, or changes a setting through the agent.
 func cmdConfig(args []string) error {
-	var c local.Config
+	var c config.Config
 	if err := agent(http.MethodGet, "/config", nil, &c); err != nil {
 		return err
 	}
-	values := map[string]string{"control-url": c.ControlURL, "release-url": c.ReleaseURL, "network": c.Network, "auto-update": onOff(c.AutoUpdate)}
+	values := map[string]string{"host-manager": c.HostManager, "control-url": c.HostManager, "release-url": c.ReleaseURL, "network": c.Network, "auto-update": onOff(c.AutoUpdateOn())}
 	switch {
 	case len(args) == 0:
-		for _, key := range []string{"auto-update", "network", "control-url", "release-url"} {
+		for _, key := range []string{"auto-update", "network", "host-manager", "release-url"} {
 			row(key, values[key])
 		}
 		fmt.Println("\nnosana-host config set auto-update on|off changes it; the others are set by install")

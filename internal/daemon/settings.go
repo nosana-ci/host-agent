@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/nosana-ci/host-agent/internal/config"
-	"github.com/nosana-ci/host-agent/internal/local"
 )
 
 // The settings the owner may change while the agent runs, by their name on the command line and
@@ -18,8 +17,10 @@ func (d *daemon) autoUpdate() bool {
 	return d.auto
 }
 
-func (d *daemon) configView() local.Config {
-	return local.Config{ControlURL: d.cfg.ControlURL, ReleaseURL: d.cfg.ReleaseURL, Network: d.cfg.Network, AutoUpdate: d.autoUpdate()}
+func (d *daemon) configView() config.Config {
+	c, auto := d.cfg, d.autoUpdate()
+	c.AutoUpdate = &auto
+	return c
 }
 
 // setConfig changes one setting, in the config file and in this process, and says what it means.

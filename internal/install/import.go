@@ -31,7 +31,7 @@ func Import(ctx context.Context, keyPath string, out io.Writer) (err error) {
 	say := sayTo(out)
 	cfg, err := config.Load()
 	if err != nil {
-		return errors.New("the agent is not installed; run the install command first")
+		return errors.New("the host service is not installed; run the install command first")
 	}
 	key, err := keys.Read(keyPath)
 	if err != nil {
@@ -51,7 +51,7 @@ func Import(ctx context.Context, keyPath string, out io.Writer) (err error) {
 	if swap && !ownerStopped() { // asked at its domain: the agent may be stopped, its node not
 		was := keys.Address(have)
 		if info, err := node.Public(ctx, node.Domain(cfg.Network, was), was); err == nil && node.Busy(info.State) {
-			return fmt.Errorf("this agent's node %s runs a job; run this again between jobs, or stop it first: nosana-host node stop", was)
+			return fmt.Errorf("this host's node %s runs a job; run this again between jobs, or stop it first: nosana-host node stop", was)
 		}
 	}
 
@@ -96,14 +96,14 @@ func Import(ctx context.Context, keyPath string, out io.Writer) (err error) {
 		}
 	}
 	if !moving {
-		say("node %s starts under the agent", address)
+		say("node %s starts under the host service", address)
 		backupNote(out)
 		return nil
 	}
-	say("node %s runs in docker (%s); it finishes a job that runs, then the agent stops it and starts the node itself", address, strings.Join(old, ", "))
+	say("node %s runs in docker (%s); it finishes a job that runs, then the host service stops it and starts the node itself", address, strings.Join(old, ", "))
 	say("to go back: sudo nosana-host uninstall, then start the old node again; %s is untouched", keyPath)
 	backupNote(out)
-	say("watching the move; Ctrl+C stops watching, the agent finishes the move on its own")
+	say("watching the move; Ctrl+C stops watching, the host service finishes the move on its own")
 	return watch(ctx, say)
 }
 
@@ -122,13 +122,13 @@ func watch(ctx context.Context, say func(string, ...any)) error {
 		switch {
 		case err != nil: // uninstall removes the unit, also without --purge
 			if _, err := os.Stat(filepath.Join(service.UnitDir, service.AgentUnit)); err != nil {
-				return errors.New("the agent was uninstalled, so the move is undone; the old node keeps running")
+				return errors.New("the host service was uninstalled, so the move is undone; the old node keeps running")
 			}
-		case s.Moving == "":
-			say("node %s runs under the agent", s.NodeAddress)
+		case s.Status.Node.Moving == nil:
+			say("node %s runs under the host service", s.NodeAddress)
 			return nil
-		case s.Moving != last:
-			last = s.Moving
+		case *s.Status.Node.Moving != last:
+			last = *s.Status.Node.Moving
 			say("%s", last)
 		}
 		select {

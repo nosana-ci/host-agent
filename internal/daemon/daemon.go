@@ -77,7 +77,7 @@ func Run(ctx context.Context) error {
 	d := &daemon{
 		cfg: cfg, address: keys.Address(wallet), st: st, pc: pc, sup: sup,
 		upd:     updater.New(cfg, st, sup, pc),
-		ctrl:    control.New(cfg.ControlURL, wallet),
+		ctrl:    control.New(cfg.HostManager, wallet),
 		bal:     bal,
 		reach:   newReach(node.Domain(cfg.Network, keys.Address(wallet)), keys.Address(wallet), sup.TunnelOpen),
 		storage: newStorage(pc),
@@ -89,9 +89,9 @@ func Run(ctx context.Context) error {
 	}
 	d.upd.AutoUpdate = d.autoUpdate
 	d.cli = &http.Server{Handler: d.localHandler(), ReadHeaderTimeout: 5 * time.Second}
-	slog.Info("nosana-host", "version", version.Version, "node", d.address, "control", cfg.ControlURL)
+	slog.Info("nosana-host", "version", version.Version, "node", d.address, "host-manager", cfg.HostManager)
 	if p := st.State().Update.Pending; p == nil || p.Version != version.Version { // an update says so itself
-		st.Info("agent", "agent %s started", version.Version)
+		st.Info("agent", "host service %s started", version.Version)
 	}
 
 	var wg sync.WaitGroup
