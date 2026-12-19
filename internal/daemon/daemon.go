@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/nosana-ci/host-agent/internal/api"
-	"github.com/nosana-ci/host-agent/internal/bundle"
 	"github.com/nosana-ci/host-agent/internal/config"
 	"github.com/nosana-ci/host-agent/internal/control"
 	"github.com/nosana-ci/host-agent/internal/doctor"
@@ -113,15 +112,15 @@ func (d *daemon) doctorLoop(ctx context.Context) {
 	}
 }
 
-// runDoctor runs the host checks and probes the node's domain again, and returns them all; the
-// domain check is kept by reach, the status adds it.
+// runDoctor caches machine checks. Each report adds the live runtime and domain checks.
 func (d *daemon) runDoctor(ctx context.Context) []api.Check {
-	g, checks := doctor.Run(ctx, d.cfg, d.pc)
+	g, checks := doctor.Run(ctx, d.cfg)
 	d.reach.refresh(ctx, time.Now())
 	d.mu.Lock()
 	d.gpu, d.checks = g, checks
 	d.mu.Unlock()
-	return append(checks[:len(checks):len(checks)], *d.reach.check(d.sup.Status().Container == "running"))
+	all, _ := d.liveChecks(ctx, checks)
+	return all
 }
 
 // heartbeatLoop claims the host while a claim token is saved, and otherwise reports the status
@@ -267,7 +266,7 @@ func (d *daemon) status(ctx context.Context) api.AgentStatus {
 	if m := d.movingStatus(d.st.State()); m != "" {
 		n.Moving = &m
 	}
-	checks = append(checks[:len(checks):len(checks)], *d.reach.check(n.Container == "running"))
+	checks, runtime := d.liveChecks(ctx, checks)
 	return api.AgentStatus{
 		Version: 1,
 		Agent:   api.AgentInfo{Version: version.Version, Commands: d.verbs(), Update: d.upd.Status(), Settings: &settings},
@@ -275,24 +274,9 @@ func (d *daemon) status(ctx context.Context) api.AgentStatus {
 		Gpu:     g,
 		Disk:    doctor.Disk(),
 		Checks:  checks,
-		Runtime: d.runtimeStatus(ctx),
+		Runtime: runtime,
 		Wallet:  d.bal.status(),
 		Network: &network,
 		System:  d.systemStatus(),
 	}
-}
-
-func (d *daemon) runtimeStatus(ctx context.Context) api.RuntimeStatus {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	st := api.RuntimeStatus{}
-	if b := bundle.Current(); b != "" {
-		st.Bundle = &b
-	}
-	if info, err := d.pc.Info(ctx); err == nil {
-		st.Reachable = true
-		st.PodmanVersion = &info.Version.Version
-		st.Storage = d.storage.status()
-	}
-	return st
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/nosana-ci/host-agent/internal/api"
 	"github.com/nosana-ci/host-agent/internal/bundle"
 	"github.com/nosana-ci/host-agent/internal/config"
-	"github.com/nosana-ci/host-agent/internal/podman"
 	"github.com/nosana-ci/host-agent/internal/service"
 	"github.com/nosana-ci/host-agent/internal/solana"
 )
@@ -32,7 +31,7 @@ const maxClockSkew = 30 * time.Second
 
 var netClient = &http.Client{Timeout: 5 * time.Second}
 
-func Run(ctx context.Context, cfg config.Config, pc *podman.Client) (api.GpuStatus, []api.Check) {
+func Run(ctx context.Context, cfg config.Config) (api.GpuStatus, []api.Check) {
 	g, gpuErr := detectGPUs(ctx)
 	controlURL := strings.TrimRight(cfg.HostManager, "/") + "/health"
 	checks := []api.Check{
@@ -40,7 +39,6 @@ func Run(ctx context.Context, cfg config.Config, pc *podman.Client) (api.GpuStat
 		checkCgroup(),
 		checkDisk(),
 		checkVM("/"),
-		checkPodman(ctx, pc),
 		checkFirewall(),
 		checkReach(ctx, "control", "host-manager reachable", controlURL, http.StatusOK),
 		checkClock(ctx, controlURL),
@@ -72,12 +70,11 @@ func GPU(ctx context.Context) []api.Check {
 // groups is the console's grouping of the checks; the GPU checks are the rest.
 var groups = map[string]string{
 	"os": "system", "cgroup": "system", "disk": "system", "clock": "system", "vm": "system",
-	"podman": "runtime", "firewall": "runtime",
-	"control": "network", "registry": "network", "solana-rpc": "network",
+	"firewall": "runtime",
+	"control":  "network", "registry": "network", "solana-rpc": "network",
 }
 
 var fixes = map[string]func(ctx context.Context) error{
-	"podman":       func(context.Context) error { return service.Systemctl("restart", service.PodmanUnit) },
 	"firewall":     EnsureFirewallTool,
 	"persistenced": func(context.Context) error { return service.Systemctl("enable", "--now", "nvidia-persistenced") },
 	"clock":        func(ctx context.Context) error { return run(ctx, "timedatectl", "set-ntp", "true") },
@@ -222,16 +219,6 @@ func Disk() api.DiskStatus {
 	return d
 }
 
-func checkPodman(ctx context.Context, pc *podman.Client) api.Check {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	info, err := pc.Info(ctx)
-	if err != nil {
-		return check("podman", "Podman service", api.CheckStatusFail, err.Error(), "Restart the nosana-podman service (the host service can do this).")
-	}
-	return check("podman", "Podman service", api.CheckStatusOk, "podman "+info.Version.Version+" ("+bundle.Current()+")", "")
-}
-
 func checkFirewall() api.Check {
 	const title = "Container networking (iptables or nftables)"
 	fw := bundle.FirewallDriver()
@@ -265,7 +252,11 @@ func checkReach(ctx context.Context, id, title, url string, expect int) api.Chec
 	}
 	resp.Body.Close()
 	if resp.StatusCode != expect {
-		return check(id, title, api.CheckStatusFail, fmt.Sprintf("%s answered %s", url, resp.Status), "Something answers at this address, but not the expected service.")
+		fix := "Check that the expected service is answering at this address."
+		if resp.StatusCode == http.StatusServiceUnavailable {
+			fix = "The service or a proxy is temporarily unavailable. Wait a few minutes and run checks again."
+		}
+		return check(id, title, api.CheckStatusFail, fmt.Sprintf("%s answered %s", url, resp.Status), fix)
 	}
 	return check(id, title, api.CheckStatusOk, url, "")
 }

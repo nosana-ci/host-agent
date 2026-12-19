@@ -200,19 +200,13 @@ func (d *daemon) resetStorage(ctx context.Context) (string, error) {
 // restartRuntime restarts the podman service; the containers survive it (KillMode=process) and
 // the node is not touched.
 func (d *daemon) restartRuntime(ctx context.Context) (string, error) {
-	if err := service.Systemctl("restart", service.PodmanUnit); err != nil {
+	if err := service.RestartPodman(ctx, d.pc); err != nil {
 		return "", err
 	}
-	deadline := time.Now().Add(45 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := d.pc.Info(ctx); err == nil {
-			d.storage.resample()
-			d.st.Info("runtime", "podman restarted")
-			return "podman restarted", nil
-		}
-		sleep(ctx, 2*time.Second)
-	}
-	return "", errors.New("podman did not answer within 45 s of its restart")
+	d.storage.resample()
+	const result = "Podman restarted and answered the health check"
+	d.st.Info("runtime", result)
+	return result, nil
 }
 
 func plural(n int) string {

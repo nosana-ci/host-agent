@@ -46,7 +46,7 @@ func TestLocalCommandRejectsBadArgs(t *testing.T) {
 // doctor --fix is the console's fix-check through the queue; the socket answers with the checks
 // that run left, or the fix's error.
 func TestLocalDoctorFixIsQueued(t *testing.T) {
-	d := &daemon{cmds: make(chan []job, 1)}
+	d := runtimeDaemon(t, healthyInfo)
 	go func() {
 		j := (<-d.cmds)[0]
 		if j.Verb != "fix-check" || j.Args["id"] != "podman" {
@@ -54,7 +54,7 @@ func TestLocalDoctorFixIsQueued(t *testing.T) {
 			return
 		}
 		d.mu.Lock()
-		d.checks = []api.Check{{Id: "podman", Status: api.CheckStatusOk}}
+		d.checks = []api.Check{{Id: "disk", Status: api.CheckStatusOk}}
 		d.mu.Unlock()
 		j.answer(api.CommandResult{Ok: true})
 	}()
@@ -65,7 +65,7 @@ func TestLocalDoctorFixIsQueued(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&checks); err != nil {
 		t.Fatal(rec.Code, err)
 	}
-	if len(checks) != 1 || checks[0].Id != "podman" {
+	if len(checks) != 3 || checks[0].Id != "disk" || checks[1].Id != "podman" || checks[1].Status != api.CheckStatusOk {
 		t.Fatalf("got %+v", checks)
 	}
 

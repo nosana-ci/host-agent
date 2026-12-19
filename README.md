@@ -115,6 +115,14 @@ Install script: `host-console/static/install.sh`.
   (`https://<address>.node.k8s.<prd|dev>.nos.ci/node/info`) whether it answers for this node, the
   way jobs reach it; the result is `node.reach` and the `node-domain` check, which is skipped
   while the node is not running.
+- **Podman health.** Each heartbeat uses the same three-second `/info` probe for
+  `runtime.reachable` and the Podman service check. A failed image pull appears separately
+  for up to ten minutes, with the HTTP status or recognized cause when available. This
+  covers the agent's own pulls and failures in the node's recent history. It cannot see
+  independent pulls from a shell. A successful retry clears the warning for that image.
+  The console's Restart Podman and the Podman health fix both wait up to 45 seconds after
+  systemd restarts the service for a successful probe. A restart can interrupt active pulls,
+  so the agent leaves that decision to the owner.
 - **Runtime storage.** Every minute podman's `system/df` is summed into `runtime.storage` (used,
   what prune would free, the images and containers). `prune-images` removes containers that are
   not running (the node's excepted) and images nothing uses; `reset-storage` stops the node, wipes

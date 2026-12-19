@@ -45,18 +45,20 @@ type Supervisor struct {
 	network string
 	wake    chan struct{}
 
-	mu        sync.Mutex
-	observed  bool
-	status    api.NodeStatus
-	image     string
-	start     bool // start an exited node at once, without the crash backoff
-	restarted bool // the restart happened but the state could not record it
-	crashes   int
-	nextStart time.Time
-	swapNow   bool      // the owner asked for the update: the next image swap does not wait
-	eventsAt  time.Time // the newest node state change reported as an event
-	tunnelFor time.Time // the start of the container whose node opened its tunnel
-	tunnel    bool
+	mu          sync.Mutex
+	observed    bool
+	status      api.NodeStatus
+	image       string
+	releasePull pullFailure
+	nodePull    pullFailure
+	start       bool // start an exited node at once, without the crash backoff
+	restarted   bool // the restart happened but the state could not record it
+	crashes     int
+	nextStart   time.Time
+	swapNow     bool      // the owner asked for the update: the next image swap does not wait
+	eventsAt    time.Time // the newest node state change reported as an event
+	tunnelFor   time.Time // the start of the container whose node opened its tunnel
+	tunnel      bool
 
 	// WaitingForSOL reports that the node wallet is below the SOL the node waits for at start.
 	WaitingForSOL func() bool
@@ -179,28 +181,6 @@ func (s *Supervisor) restartDone() {
 		s.mu.Lock()
 		s.restarted = true
 		s.mu.Unlock()
-	}
-}
-
-// Image is the node image the release names, the one the container runs or will run.
-func (s *Supervisor) Image() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.image
-}
-
-// SetImage changes the node image; the container is recreated once the node is idle.
-func (s *Supervisor) SetImage(image string) {
-	if image == "" {
-		return
-	}
-	s.mu.Lock()
-	changed := image != s.image
-	s.image = image
-	s.mu.Unlock()
-	if changed {
-		_ = s.st.Update(func(state *store.State) { state.NodeImage = image })
-		s.poke()
 	}
 }
 
@@ -390,22 +370,6 @@ func (s *Supervisor) create(ctx context.Context, image string) error {
 	return s.startContainer(ctx)
 }
 
-// ensureImage pulls image when it is not here yet and reports whether it did.
-func (s *Supervisor) ensureImage(ctx context.Context, image string) (bool, error) {
-	exists, err := s.pc.ImageExists(ctx, image)
-	if err != nil || exists {
-		return false, err
-	}
-	slog.Info("node: pulling image", "image", image)
-	return true, s.pc.Pull(ctx, image)
-}
-
-// Pull fetches the node image unless it is there already, so a node held back starts at once.
-func (s *Supervisor) Pull(ctx context.Context) error {
-	_, err := s.ensureImage(ctx, s.Image())
-	return err
-}
-
 // ensureNetwork creates the node network. The node only looks it up by name, so when the usual
 // subnet is taken on this host (another container engine, a VPN) the next /24 is used.
 func (s *Supervisor) ensureNetwork(ctx context.Context) error {
@@ -428,42 +392,4 @@ func (s *Supervisor) ensureNetwork(ctx context.Context) error {
 		ipnet.IP[2]++
 	}
 	return fmt.Errorf("no free subnet for %s: %w", networkName, err)
-}
-
-// observe refreshes the status from the container, its log and the node's own API.
-func (s *Supervisor) observe(ctx context.Context, ctr *podman.Container, image string) {
-	status := api.NodeStatus{Container: "missing", Image: image}
-	tunnel := false
-	if ctr == nil && image == "" {
-		status.Container = "unknown"
-	}
-	if ctr != nil {
-		status.Container = ctr.State.Status
-		if img := ctr.Config.Labels[LabelImage]; img != "" {
-			status.Image = img
-		}
-		if ctr.State.Running {
-			if info := readInfo(ctx); info != nil {
-				status.State = &info.State
-				status.Activity = info.Activity()
-				if p := info.Prompt(); p != "" {
-					status.Prompt = &p
-				}
-				var events []Event
-				events, s.eventsAt = info.Events(s.eventsAt)
-				for _, e := range events {
-					s.st.Record("node", e.Level, "", "%s", e.Message)
-				}
-				if info.Opened(ctr.State.StartedAt) {
-					s.tunnelFor = ctr.State.StartedAt
-				}
-			}
-			started := ctr.State.StartedAt
-			tunnel = s.tunnelFor.Equal(started) || time.Since(started) > tunnelGrace
-		}
-	}
-	s.mu.Lock()
-	status.Desired, status.Restarts, status.LastError = s.status.Desired, s.status.Restarts, s.status.LastError
-	s.status, s.observed, s.tunnel = status, true, tunnel
-	s.mu.Unlock()
 }
