@@ -44,9 +44,22 @@ type Info struct {
 	} `json:"version"`
 }
 
+// Probe uses the same response deadline for heartbeats and restart verification.
+func (c *Client) Probe(ctx context.Context) (*Info, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return c.Info(ctx)
+}
+
 func (c *Client) Info(ctx context.Context) (*Info, error) {
 	var info Info
-	return &info, c.call(ctx, http.MethodGet, "/info", nil, nil, &info)
+	if err := c.call(ctx, http.MethodGet, "/info", nil, nil, &info); err != nil {
+		return nil, requestFailure("/info", err)
+	}
+	if info.Version.Version == "" {
+		return nil, errors.New("podman /info returned no version")
+	}
+	return &info, nil
 }
 
 func (c *Client) NetworkExists(ctx context.Context, name string) (bool, error) {
@@ -82,14 +95,21 @@ func (c *Client) CreateNetwork(ctx context.Context, name, subnet, gateway string
 // Pull pulls ref. Progress is streamed (not quiet), so the answer's headers arrive at once and a
 // long pull does not run into the header timeout.
 func (c *Client) Pull(ctx context.Context, ref string) error {
+	if err := c.pull(ctx, ref); err != nil {
+		return fmt.Errorf("pull of %s failed: %w", ref, err)
+	}
+	return nil
+}
+
+func (c *Client) pull(ctx context.Context, ref string) error {
 	q := url.Values{"reference": {ref}, "policy": {"always"}}
 	resp, err := c.do(ctx, http.MethodPost, "/images/pull", q, nil)
 	if err != nil {
-		return err
+		return requestFailure("/images/pull", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return apiError(resp)
+		return requestFailure("/images/pull", apiError(resp))
 	}
 	dec := json.NewDecoder(resp.Body)
 	for {
@@ -99,10 +119,10 @@ func (c *Client) Pull(ctx context.Context, ref string) error {
 		if err := dec.Decode(&msg); err == io.EOF {
 			return nil
 		} else if err != nil {
-			return err
+			return requestFailure("/images/pull", err)
 		}
 		if msg.Error != "" {
-			return fmt.Errorf("pull %s: %s", ref, msg.Error)
+			return errors.New(PullCause(msg.Error))
 		}
 	}
 }
@@ -283,7 +303,7 @@ func apiError(resp *http.Response) error {
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(raw, &e) == nil && e.Message != "" {
-		return fmt.Errorf("podman: %s (HTTP %d)", e.Message, resp.StatusCode)
+		return &responseError{resp.StatusCode, e.Message}
 	}
-	return fmt.Errorf("podman: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	return &responseError{resp.StatusCode, strings.TrimSpace(string(raw))}
 }

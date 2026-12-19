@@ -36,6 +36,13 @@ var commands = []struct {
 	}},
 	{"fix-check", false, func(d *daemon, ctx context.Context, args map[string]any) (string, error) {
 		id, _ := args["id"].(string)
+		if id == "podman" {
+			msg, err := d.restartRuntime(ctx)
+			if err != nil {
+				return "", err
+			}
+			return msg + ". " + doctor.Summary(d.runDoctor(ctx)), nil
+		}
 		if err := doctor.Fix(ctx, id); err != nil {
 			return "", err
 		}

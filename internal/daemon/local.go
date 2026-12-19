@@ -97,7 +97,8 @@ func (d *daemon) localHandler() http.Handler {
 			d.mu.Lock()
 			checks := d.checks
 			d.mu.Unlock()
-			writeJSON(w, checks)
+			all, _ := d.liveChecks(r.Context(), checks)
+			writeJSON(w, all)
 		}
 	})
 	mux.HandleFunc("GET /config", func(w http.ResponseWriter, _ *http.Request) {

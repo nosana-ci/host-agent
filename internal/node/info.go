@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nosana-ci/host-agent/internal/api"
+	"github.com/nosana-ci/host-agent/internal/podman"
 )
 
 // Info is the part of the node's /node/info the agent uses: the state category, the exact
@@ -95,6 +96,8 @@ func (i *Info) Activity() *api.NodeActivity {
 func (i *Info) step() string {
 	image := strings.TrimPrefix(strings.TrimPrefix(str(i.Details["image"]), "docker.io/"), "registry.hub.docker.com/")
 	switch i.Status {
+	case "pulling-image-failed":
+		return "image pull failed: " + podman.PullCause(str(i.Details["error"]))
 	case "pulling-image":
 		if p, ok := i.Details["progress"].(map[string]any); ok {
 			cur, okc := p["current"].(float64)

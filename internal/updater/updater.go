@@ -29,8 +29,7 @@ const (
 	firstCheck = 30 * time.Second
 	// keepAfter is how long a new version must stay up before it is kept; Preflight rolls back
 	// a version that fails to start three times before that.
-	keepAfter      = 2 * time.Minute
-	runtimeStartup = 45 * time.Second
+	keepAfter = 2 * time.Minute
 )
 
 type Updater struct {
@@ -327,19 +326,5 @@ func (u *Updater) activate(ctx context.Context, ver string) error {
 	if err := bundle.Activate(ver); err != nil {
 		return err
 	}
-	if err := service.Systemctl("restart", service.PodmanUnit); err != nil {
-		return err
-	}
-	deadline := time.Now().Add(runtimeStartup)
-	for time.Now().Before(deadline) {
-		if _, err := u.pc.Info(ctx); err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-	}
-	return errors.New("podman did not answer within " + runtimeStartup.String())
+	return service.RestartPodman(ctx, u.pc)
 }
