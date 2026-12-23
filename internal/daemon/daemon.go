@@ -28,6 +28,9 @@ import (
 const (
 	heartbeatEvery = 15 * time.Second
 	doctorEvery    = 10 * time.Minute
+	// firstChecksWait caps how long the first heartbeat waits for the machine checks. After a quick
+	// restart the host must report again before host-manager calls it offline, at 60 seconds.
+	firstChecksWait = 30 * time.Second
 )
 
 type daemon struct {
@@ -42,7 +45,8 @@ type daemon struct {
 	reach   *reach
 	storage *storage
 	cmds    chan []job
-	cli     *http.Server // the CLI socket
+	cli     *http.Server  // the CLI socket
+	checked chan struct{} // closed after the first doctor run
 
 	mu     sync.Mutex
 	gpu    api.GpuStatus
@@ -81,6 +85,7 @@ func Run(ctx context.Context) error {
 		reach:   newReach(node.Domain(cfg.Network, keys.Address(wallet)), keys.Address(wallet), sup.TunnelOpen),
 		storage: newStorage(pc),
 		cmds:    make(chan []job, 16),
+		checked: make(chan struct{}),
 		auto:    cfg.AutoUpdateOn(),
 		// host-manager wants arrays before the first doctor run too
 		gpu:    api.GpuStatus{Gpus: []api.Gpu{}},
@@ -106,8 +111,10 @@ func Run(ctx context.Context) error {
 }
 
 func (d *daemon) doctorLoop(ctx context.Context) {
+	first := sync.OnceFunc(func() { close(d.checked) })
 	for ctx.Err() == nil {
 		d.runDoctor(ctx)
+		first()
 		sleep(ctx, doctorEvery)
 	}
 }
@@ -124,8 +131,12 @@ func (d *daemon) runDoctor(ctx context.Context) []api.Check {
 }
 
 // heartbeatLoop claims the host while a claim token is saved, and otherwise reports the status
-// every heartbeatEvery while the host is linked. Failures back off up to five minutes.
+// every heartbeatEvery while the host is linked. Failures back off up to five minutes. The first
+// report waits for the machine checks: host-manager dates a check by when it first saw its status,
+// so a report without them would make old problems look new after every restart.
 func (d *daemon) heartbeatLoop(ctx context.Context) {
+	firstChecks, cancel := context.WithTimeout(ctx, firstChecksWait)
+	defer cancel()
 	fails := 0
 	for ctx.Err() == nil {
 		var err error
@@ -133,6 +144,10 @@ func (d *daemon) heartbeatLoop(ctx context.Context) {
 		case state.ClaimToken != "":
 			err = d.claim(ctx, state.ClaimToken)
 		case state.Claimed:
+			select {
+			case <-d.checked:
+			case <-firstChecks.Done():
+			}
 			err = d.heartbeat(ctx)
 		default:
 			err = errors.New("not linked to an account: run the install command from the console again")
