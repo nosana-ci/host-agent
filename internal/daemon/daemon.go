@@ -26,10 +26,8 @@ import (
 )
 
 const (
-	heartbeatEvery = 15 * time.Second
-	doctorEvery    = 10 * time.Minute
-	// firstChecksWait caps how long the first heartbeat waits for the machine checks. After a quick
-	// restart the host must report again before host-manager calls it offline, at 60 seconds.
+	heartbeatEvery  = 15 * time.Second
+	doctorEvery     = 10 * time.Minute
 	firstChecksWait = 30 * time.Second
 )
 
@@ -45,8 +43,8 @@ type daemon struct {
 	reach   *reach
 	storage *storage
 	cmds    chan []job
-	cli     *http.Server  // the CLI socket
-	checked chan struct{} // closed after the first doctor run
+	cli     *http.Server // the CLI socket
+	checked chan struct{}
 
 	mu     sync.Mutex
 	gpu    api.GpuStatus
@@ -131,9 +129,7 @@ func (d *daemon) runDoctor(ctx context.Context) []api.Check {
 }
 
 // heartbeatLoop claims the host while a claim token is saved, and otherwise reports the status
-// every heartbeatEvery while the host is linked. Failures back off up to five minutes. The first
-// report waits for the machine checks: host-manager dates a check by when it first saw its status,
-// so a report without them would make old problems look new after every restart.
+// every heartbeatEvery while the host is linked. Failures back off up to five minutes.
 func (d *daemon) heartbeatLoop(ctx context.Context) {
 	firstChecks, cancel := context.WithTimeout(ctx, firstChecksWait)
 	defer cancel()

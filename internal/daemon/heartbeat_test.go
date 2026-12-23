@@ -17,7 +17,6 @@ import (
 	"github.com/nosana-ci/host-agent/internal/updater"
 )
 
-// A report without the machine checks would make host-manager date them anew.
 func TestFirstHeartbeatWaitsForTheMachineChecks(t *testing.T) {
 	reports := make(chan []api.Check, 1)
 	hm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
