@@ -120,6 +120,8 @@ Install script: `host-console/static/install.sh`.
   for up to ten minutes, with the HTTP status or recognized cause when available. This
   covers the agent's own pulls and failures in the node's recent history. It cannot see
   independent pulls from a shell. A successful retry clears the warning for that image.
+  After a start, the first heartbeat waits up to 30 seconds for the machine checks, so
+  host-manager, which dates each check, does not take old problems for new ones.
   The console's Restart Podman and the Podman health fix both wait up to 45 seconds after
   systemd restarts the service for a successful probe. A restart can interrupt active pulls,
   so the agent leaves that decision to the owner.

@@ -26,8 +26,9 @@ import (
 )
 
 const (
-	heartbeatEvery = 15 * time.Second
-	doctorEvery    = 10 * time.Minute
+	heartbeatEvery  = 15 * time.Second
+	doctorEvery     = 10 * time.Minute
+	firstChecksWait = 30 * time.Second
 )
 
 type daemon struct {
@@ -43,6 +44,7 @@ type daemon struct {
 	storage *storage
 	cmds    chan []job
 	cli     *http.Server // the CLI socket
+	checked chan struct{}
 
 	mu     sync.Mutex
 	gpu    api.GpuStatus
@@ -81,6 +83,7 @@ func Run(ctx context.Context) error {
 		reach:   newReach(node.Domain(cfg.Network, keys.Address(wallet)), keys.Address(wallet), sup.TunnelOpen),
 		storage: newStorage(pc),
 		cmds:    make(chan []job, 16),
+		checked: make(chan struct{}),
 		auto:    cfg.AutoUpdateOn(),
 		// host-manager wants arrays before the first doctor run too
 		gpu:    api.GpuStatus{Gpus: []api.Gpu{}},
@@ -106,8 +109,10 @@ func Run(ctx context.Context) error {
 }
 
 func (d *daemon) doctorLoop(ctx context.Context) {
+	first := sync.OnceFunc(func() { close(d.checked) })
 	for ctx.Err() == nil {
 		d.runDoctor(ctx)
+		first()
 		sleep(ctx, doctorEvery)
 	}
 }
@@ -126,6 +131,8 @@ func (d *daemon) runDoctor(ctx context.Context) []api.Check {
 // heartbeatLoop claims the host while a claim token is saved, and otherwise reports the status
 // every heartbeatEvery while the host is linked. Failures back off up to five minutes.
 func (d *daemon) heartbeatLoop(ctx context.Context) {
+	firstChecks, cancel := context.WithTimeout(ctx, firstChecksWait)
+	defer cancel()
 	fails := 0
 	for ctx.Err() == nil {
 		var err error
@@ -133,6 +140,10 @@ func (d *daemon) heartbeatLoop(ctx context.Context) {
 		case state.ClaimToken != "":
 			err = d.claim(ctx, state.ClaimToken)
 		case state.Claimed:
+			select {
+			case <-d.checked:
+			case <-firstChecks.Done():
+			}
 			err = d.heartbeat(ctx)
 		default:
 			err = errors.New("not linked to an account: run the install command from the console again")
